@@ -68,7 +68,7 @@ def ml_predict(model, image_path):
     if cls.item() == 1:
         label = "🤖 AI GENERATED"
     else:
-        label = "⚠️ UNVERIFIED REAL"
+        label = "LIKELY NOT AI-GENERATED"
 
     return label, confidence
 
@@ -126,7 +126,17 @@ def compute_image_hash(image_path):
 def main_system(image_path):
     print("\n🔍 Running MAIN SYSTEM verification...")
 
-    # STEP 1 — Check seal
+    # STEP 0 — Real C2PA manifest (official c2pa library). Reported as
+    # evidence only: a valid signature says who signed the file, not that
+    # its content is real, so the ML check still runs.
+    try:
+        from provenance import check_provenance
+        prov = check_provenance(image_path)
+        print("C2PA      :", prov)
+    except ImportError:
+        print("C2PA      : c2pa-python not installed, skipped")
+
+    # STEP 1 — Check the demo seal (a SHA-256 hash in metadata; not C2PA)
     sealed_hash = extract_seal_hash(image_path)
 
     if sealed_hash:
@@ -139,8 +149,9 @@ def main_system(image_path):
             print("\n" + "=" * 50)
             print("FINAL RESULT")
             print("=" * 50)
-            print("Method    : CRYPTOGRAPHIC SEAL")
-            print("Prediction: ✅ VERIFIED REAL")
+            print("Method    : DEMO SEAL (SHA-256 in metadata, not C2PA)")
+            print("Result    : SEAL INTACT - unchanged since it was sealed;")
+            print("            this does not show the content is real")
             print("=" * 50)
             return
         else:
@@ -169,7 +180,7 @@ def main_system(image_path):
 
 def main():
     print("\n" + "=" * 55)
-    print("   C2PA AI DETECTION SYSTEM — SELECT MODE")
+    print("   AI MEDIA DETECTION + C2PA PROVENANCE — SELECT MODE")
     print("=" * 55)
     print("\n  🔬 Single Model Detection:")
     print("    1 - CNN (3 layers)")
@@ -177,7 +188,7 @@ def main():
     print("    3 - EfficientNet-B0")
     print("    4 - Hybrid CNN + FFT")
     print("\n  🛡️  System Modes:")
-    print("    5 - MAIN SYSTEM (Seal + ML)")
+    print("    5 - MAIN SYSTEM (C2PA + demo seal + ML)")
     print("    6 - VIDEO DETECTION (+ Temporal Analysis)")
     print("    7 - AUDIO DEEPFAKE DETECTION")
     print("    8 - ENSEMBLE VOTING (All 4 Models)")

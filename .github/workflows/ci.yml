@@ -1,0 +1,14 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install c2pa-python==0.39.1 pillow==13.0.0 numpy==1.26.4 piexif==1.1.3 pytest==9.2.0
+      - run: python -m pytest -q
+      - name: every module imports
+        run: python -c "import provenance, utils"

@@ -98,7 +98,7 @@ def ensemble_predict(image_path):
             is_ai = (cls.item() == 1)
             conf = confidence.item()
         
-        label = "🤖 AI GENERATED" if is_ai else "✅ REAL"
+        label = "AI" if is_ai else "NOT AI"
         
         if is_ai:
             ai_votes += weight
@@ -124,7 +124,7 @@ def ensemble_predict(image_path):
     else:
         final_confidence = real_votes / total_weight
     
-    final_label = "🤖 AI GENERATED" if is_fake else "✅ VERIFIED REAL"
+    final_label = "🤖 LIKELY AI-GENERATED" if is_fake else "LIKELY NOT AI-GENERATED (model vote, not a verification)"
     
     print(f"\n   📊 Vote: AI={ai_votes:.1f} vs REAL={real_votes:.1f}")
     print(f"   🏆 FINAL: {final_label} ({final_confidence*100:.1f}%)")
