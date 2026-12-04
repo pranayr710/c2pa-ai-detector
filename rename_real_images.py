@@ -1,7 +1,8 @@
 import os
+import sys
 
-# Path to your real images folder
-folder_path = "/Users/towfeeqrameez/Documents/pranay/image_verifier/dataset/real"
+# Real images folder (default: dataset/real)
+folder_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join("dataset", "real")
 
 # Get all files
 files = os.listdir(folder_path)

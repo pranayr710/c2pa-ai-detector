@@ -1,6 +1,7 @@
 import os
+import sys
 
-folder_path = "/Users/towfeeqrameez/Documents/pranay/image_verifier/dataset/ai"
+folder_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join("dataset", "ai")
 
 files = os.listdir(folder_path)
 
