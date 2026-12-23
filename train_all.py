@@ -10,6 +10,8 @@ from models.hybrid_fft import HybridFFT
 
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+# Split comes from splits/split_manifest.json (see split_manifest.py); seed the rest.
+torch.manual_seed(42)
 EPOCHS = 5
 BATCH_SIZE = 16
 LR = 0.0001

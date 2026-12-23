@@ -1,3 +1,7 @@
+import datetime
+import json
+import os
+
 import torch
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
@@ -12,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from dataset_loader import ImageDataset
+from split_manifest import DEFAULT_MANIFEST
 from models.cnn3 import CNN3
 from models.cnn6 import CNN6
 from models.efficientnet import EfficientNetB0
@@ -40,8 +45,12 @@ MODELS = {
 # LOAD DATASET
 # =====================================================
 
-dataset = ImageDataset("dataset", split="val")
+# Reported metrics use the held-out "test" split of splits/split_manifest.json,
+# which training never reads ("val" is for monitoring during training).
+dataset = ImageDataset("dataset", split="test")
 loader = DataLoader(dataset, batch_size=16, shuffle=False)
+FORMATS = np.array(dataset.source_formats())
+MANIFEST_MTIME = os.path.getmtime(DEFAULT_MANIFEST)
 
 
 # =====================================================
@@ -83,8 +92,17 @@ for name, (path, model_class) in MODELS.items():
     rec = recall_score(y_true, y_pred)
     f1 = f1_score(y_true, y_pred)
 
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     fpr = fp / (fp + tn)
+
+    # Accuracy per original container format and class: exposes a format shortcut.
+    per_format = {}
+    for fmt in sorted(set(FORMATS)):
+        for cls, lab in (("real", 0), ("ai", 1)):
+            m = (FORMATS == fmt) & (y_true == lab)
+            if m.any():
+                per_format[f"{cls}/{fmt}"] = {"n": int(m.sum()),
+                                              "accuracy": float((y_pred[m] == lab).mean() * 100)}
 
     results[name] = {
         "accuracy": acc * 100,
@@ -92,8 +110,24 @@ for name, (path, model_class) in MODELS.items():
         "recall": rec * 100,
         "f1": f1 * 100,
         "fpr": fpr * 100,
-        "params": sum(p.numel() for p in model.parameters()) / 1e6
+        "params": sum(p.numel() for p in model.parameters()) / 1e6,
+        "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+        "per_class_format_accuracy": per_format,
+        "weights": path,
+        # Weights older than the manifest were trained on the old unseeded split and
+        # have seen most of this test set: their numbers are not valid.
+        "weights_trained_on_manifest_split": os.path.getmtime(path) > MANIFEST_MTIME,
     }
+
+os.makedirs("results", exist_ok=True)
+out_path = os.path.join("results", f"metrics-{datetime.date.today().isoformat()}.json")
+with open(out_path, "w") as f:
+    json.dump({"split": "test", "n": int(len(dataset)), "manifest": DEFAULT_MANIFEST,
+               "jpeg_reencode_quality": dataset.jpeg_quality, "models": results}, f, indent=2)
+print("Saved metrics ->", out_path)
+for name, r in results.items():
+    if not r["weights_trained_on_manifest_split"]:
+        print(f"WARNING: {name} weights predate the split manifest; retrain before reporting.")
 
 
 # =====================================================

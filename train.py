@@ -38,6 +38,8 @@ parser.add_argument(
 args = parser.parse_args()
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
+# Split comes from splits/split_manifest.json (see split_manifest.py); seed the rest.
+torch.manual_seed(42)
 print("Using device:", device)
 
 # ✅ Dataset with split support

@@ -3,7 +3,6 @@
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.9+-green.svg)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red.svg)
-![Accuracy](https://img.shields.io/badge/accuracy-94.2%25-brightgreen.svg)
 
 A hybrid media authentication system combining **C2PA cryptographic provenance verification** with a **4-model deep learning ensemble** for deepfake detection. Routes ~50% of inputs through a near-zero-cost cryptographic path, reserving GPU inference for unverifiable media.
 
@@ -45,36 +44,56 @@ VERIFIED REAL    ┌────────────────────
 
 ## Results
 
-### Overall Performance (10,000+ sample test set)
+### Detection accuracy
 
-| Metric | Value |
+**Previous figures withdrawn.** The earlier accuracy (94.2%), F1 (0.93),
+precision, recall and per-model accuracies came from an evaluation that leaked
+training data: the train/val split was reshuffled without a seed in every
+process, so most "validation" images had been used for training. No results
+file backed those numbers. Re-evaluation is pending.
+
+What has changed:
+
+- One seeded split (seed 42, 70/15/15, stratified by class) is stored in
+  `splits/split_manifest.json` and read by `train.py`, `train_all.py` and
+  `evaluate_models.py`. Files that share a name stem (e.g. `ai/1.png` and
+  `ai/1.jpeg`) or identical bytes always land in the same split.
+- `python check_leakage.py` asserts there is no file, stem or content overlap
+  between splits and prints class x format counts per split.
+- File format was a shortcut: AI images are PNG or JPEG, real images are JPEG
+  or BMP, and no real image is PNG. The loader now resizes and re-encodes every
+  image as JPEG (quality 90) before training and evaluation, and
+  `evaluate_models.py` reports accuracy per class and original format.
+- Reported metrics come from the `test` split and are written to
+  `results/metrics-<date>.json`. The current `.pth` weights predate the new
+  split, so they must be retrained before any number is reported.
+
+Known remaining confound: the two classes also differ in content (real images
+include bike and maize-kernel photo sets, many AI images are character art),
+so a model can still separate them by subject matter. Treat any new accuracy as
+an upper bound until a content-matched test set is added.
+
+| Latency (not re-measured) | Value |
 |--------|-------|
-| Detection Accuracy | **94.2%** |
-| F1-Score | **0.93** |
-| Precision | 0.95 |
-| Recall | 0.91 |
 | Avg. latency — full AI path | ~320 ms |
 | Avg. latency — C2PA path | ~8 ms |
-
-### Per-Model Breakdown
-
-| Model | Architecture | Vote Weight | Standalone Accuracy |
-|-------|-------------|-------------|---------------------|
-| CNN3 | Lightweight, 3 conv blocks | 1.0 | ~82% |
-| CNN6 | Deep CNN, 6 conv blocks | 1.2 | ~86% |
-| EfficientNet-B0 | Transfer learning (ImageNet) | 1.5 | ~91% |
-| HybridFFT | Spatial + frequency domain | 2.0 | ~93% |
-| **Ensemble** | Weighted vote | — | **94.2%** |
 
 ### Training Curves
 
 ![Training Curves](docs/training_curves.png)
 
+_Produced under the old leaked split; kept for reference only._
+
 ### Confusion Matrix
 
 ![Confusion Matrix](docs/confusion_matrix.png)
 
+_Produced under the old leaked split; kept for reference only._
+
 ### Adversarial Robustness (FGSM / PGD)
+
+_Not reproduced: no attack script or results file is in this repository, and
+these drops were measured against the withdrawn baseline._
 
 | Attack | ε | Accuracy Drop |
 |--------|---|---------------|
@@ -88,11 +107,12 @@ VERIFIED REAL    ┌────────────────────
 
 | Property | Value |
 |----------|-------|
-| Total samples | 10,000+ |
-| Real sources | Open-domain video frames |
-| Fake sources | StyleGAN2, ProGAN, Stable Diffusion, Midjourney |
-| Train / Val / Test split | 80% / 10% / 10% |
-| Augmentations | JPEG compression (q=30–95), cropping, noise injection, color jitter |
+| Image samples in `dataset/` | 4,777 (2,496 real, 2,281 AI) |
+| Real file formats | 2,131 JPEG, 365 BMP |
+| AI file formats (by file header) | JPEG and PNG, plus 3 WebP files with image extensions |
+| Train / Val / Test split | 70% / 15% / 15%, seed 42, `splits/split_manifest.json` |
+| Preprocessing | Resize 224x224, JPEG re-encode q=90 (both classes), ImageNet normalization |
+| Augmentations | None in the current training code |
 
 ---
 
