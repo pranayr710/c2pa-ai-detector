@@ -2,8 +2,8 @@ from diffusers import StableDiffusionPipeline
 import torch
 import os
 
-# OUTPUT DIRECTORY (your exact path)
-OUTPUT_DIR = "/Users/towfeeqrameez/Documents/pranay/image_verifier/dataset/ai"
+# Output directory (default: dataset/ai)
+OUTPUT_DIR = os.environ.get("OUTPUT_DIR", os.path.join("dataset", "ai"))
 
 # Create folder if it doesn't exist
 os.makedirs(OUTPUT_DIR, exist_ok=True)

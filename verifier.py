@@ -28,10 +28,10 @@ def verify_image(image_path):
             # ✅ Seal valid
             if current_hash == seal:
                 return {
-                    "status": "VERIFIED_REAL",
-                    "message": "✅ VERIFIED (Cryptographic proof)",
+                    "status": "SEAL_INTACT",
+                    "message": "SEAL INTACT: file unchanged since it was sealed with the demo seal (this does not show it is real)",
                     "verified": True,
-                    "method": "C2PA_SEAL"
+                    "method": "DEMO_SEAL"
                 }
 
             # ❌ Seal tampered → RUN AI
@@ -39,7 +39,7 @@ def verify_image(image_path):
                 "status": "TAMPERED",
                 "message": "❌ TAMPERED (Seal mismatch)",
                 "verified": False,
-                "method": "C2PA_SEAL"
+                "method": "DEMO_SEAL"
             }
 
             score = ai_detect(image_path)
@@ -70,7 +70,7 @@ def verify_image(image_path):
         else:
             return {
                 "status": "LIKELY_REAL",
-                "message": f"⚠️ UNVERIFIED REAL ({(1-score)*100:.1f}%)",
+                "message": f"LIKELY NOT AI-GENERATED (model, {(1-score)*100:.1f}%)",
                 "verified": False,
                 "confidence": 1 - score,
                 "method": "ML_DETECTION"

@@ -39,7 +39,9 @@ def get_file_hash(image_path):
 # ==========================================================
 def embed_seal(input_image_path, output_image_path):
     """
-    Embed a lightweight cryptographic seal into an image.
+    Embed the DEMO seal: an unsigned SHA-256 hash in metadata. It is not
+    C2PA and anyone can recompute it, so it only detects accidental change.
+    For real provenance see provenance.py.
 
     - PNG  : pixel hash stored as metadata
     - JPG  : file hash stored in EXIF UserComment
@@ -82,7 +84,8 @@ def embed_seal(input_image_path, output_image_path):
 # ==========================================================
 def get_c2pa_seal(image_path):
     """
-    Detect lightweight seal embedded by embed_seal().
+    Read the demo seal written by embed_seal(). (The name is historical:
+    this is not a C2PA manifest; see provenance.py for that.)
     """
     try:
         if not os.path.isfile(image_path):

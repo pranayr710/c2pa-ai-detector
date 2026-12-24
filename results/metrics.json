@@ -1,0 +1,176 @@
+{
+  "split": "test",
+  "manifest": "splits/split_manifest.json",
+  "jpeg_reencode_quality": 90,
+  "n_images": 716,
+  "device": "cpu",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "models": {
+    "CNN3": {
+      "accuracy": 0.9581005586592178,
+      "precision": 0.9642857142857143,
+      "recall": 0.9473684210526315,
+      "f1": 0.9557522123893806,
+      "auroc": 0.9903446226975638,
+      "false_positive_rate": 0.03208556149732621,
+      "confusion": {
+        "tn": 362,
+        "fp": 12,
+        "fn": 18,
+        "tp": 324
+      },
+      "ms_per_image": 7.8604474862746105,
+      "accuracy_by_format": {
+        "real/bmp": {
+          "n": 62,
+          "accuracy": 0.9193548387096774
+        },
+        "real/jpeg": {
+          "n": 312,
+          "accuracy": 0.9775641025641025
+        },
+        "ai/jpeg": {
+          "n": 223,
+          "accuracy": 0.968609865470852
+        },
+        "ai/png": {
+          "n": 116,
+          "accuracy": 0.9224137931034483
+        },
+        "ai/webp": {
+          "n": 3,
+          "accuracy": 0.3333333333333333
+        }
+      },
+      "params_millions": 0.123938
+    },
+    "CNN6": {
+      "accuracy": 0.9706703910614525,
+      "precision": 0.9848942598187311,
+      "recall": 0.9532163742690059,
+      "f1": 0.9687964338781575,
+      "auroc": 0.9930653282046471,
+      "false_positive_rate": 0.013368983957219251,
+      "confusion": {
+        "tn": 369,
+        "fp": 5,
+        "fn": 16,
+        "tp": 326
+      },
+      "ms_per_image": 36.93500837956961,
+      "accuracy_by_format": {
+        "real/bmp": {
+          "n": 62,
+          "accuracy": 0.967741935483871
+        },
+        "real/jpeg": {
+          "n": 312,
+          "accuracy": 0.9903846153846154
+        },
+        "ai/jpeg": {
+          "n": 223,
+          "accuracy": 0.968609865470852
+        },
+        "ai/png": {
+          "n": 116,
+          "accuracy": 0.9482758620689655
+        },
+        "ai/webp": {
+          "n": 3,
+          "accuracy": 0.0
+        }
+      },
+      "params_millions": 1.573186
+    },
+    "EfficientNet-B0": {
+      "accuracy": 0.9972067039106145,
+      "precision": 1.0,
+      "recall": 0.9941520467836257,
+      "f1": 0.9970674486803519,
+      "auroc": 0.9999765456421803,
+      "false_positive_rate": 0.0,
+      "confusion": {
+        "tn": 374,
+        "fp": 0,
+        "fn": 2,
+        "tp": 340
+      },
+      "ms_per_image": 36.61273575408057,
+      "accuracy_by_format": {
+        "real/bmp": {
+          "n": 62,
+          "accuracy": 1.0
+        },
+        "real/jpeg": {
+          "n": 312,
+          "accuracy": 1.0
+        },
+        "ai/jpeg": {
+          "n": 223,
+          "accuracy": 0.9910313901345291
+        },
+        "ai/png": {
+          "n": 116,
+          "accuracy": 1.0
+        },
+        "ai/webp": {
+          "n": 3,
+          "accuracy": 1.0
+        }
+      },
+      "params_millions": 4.01011
+    },
+    "HybridFFT": {
+      "accuracy": 0.9567039106145251,
+      "precision": 0.987460815047022,
+      "recall": 0.9210526315789473,
+      "f1": 0.9531013615733737,
+      "auroc": 0.9904697126059355,
+      "false_positive_rate": 0.0106951871657754,
+      "confusion": {
+        "tn": 370,
+        "fp": 4,
+        "fn": 27,
+        "tp": 315
+      },
+      "ms_per_image": 35.08490195573313,
+      "accuracy_by_format": {
+        "real/bmp": {
+          "n": 62,
+          "accuracy": 0.9516129032258065
+        },
+        "real/jpeg": {
+          "n": 312,
+          "accuracy": 0.9967948717948718
+        },
+        "ai/jpeg": {
+          "n": 223,
+          "accuracy": 0.9417040358744395
+        },
+        "ai/png": {
+          "n": 116,
+          "accuracy": 0.896551724137931
+        },
+        "ai/webp": {
+          "n": 3,
+          "accuracy": 0.3333333333333333
+        }
+      },
+      "params_millions": 0.714178
+    },
+    "Ensemble (weighted vote)": {
+      "accuracy": 0.9776536312849162,
+      "precision": 1.0,
+      "recall": 0.9532163742690059,
+      "f1": 0.9760479041916168,
+      "auroc": 0.9990852800450324,
+      "false_positive_rate": 0.0,
+      "confusion": {
+        "tn": 374,
+        "fp": 0,
+        "fn": 16,
+        "tp": 326
+      }
+    }
+  }
+}

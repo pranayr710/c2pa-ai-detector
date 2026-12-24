@@ -9,7 +9,7 @@ from PIL import Image
 # ==========================================================
 # CONFIG
 # ==========================================================
-DATASET_PATH = r"C:\Users\Vasala Vignesh\Documents\pranay\final\dataset"
+DATASET_PATH = os.environ.get("DATASET_PATH", "dataset")
 MODEL_PATH = "ai_detector_model.pth"
 IMAGE_SIZE = 224
 BATCH_SIZE = 16

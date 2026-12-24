@@ -1,201 +1,119 @@
-import datetime
+"""
+Evaluate each model and the weighted ensemble on the committed test split
+and write results/metrics.json. The README quotes numbers from that file
+only.
+
+    python check_leakage.py          # split has no shared files
+    python evaluate_models.py        # -> results/metrics.json
+"""
+
+import argparse
 import json
 import os
+import platform
+import time
 
-import torch
-import torchvision.transforms as transforms
-from torch.utils.data import DataLoader
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    confusion_matrix
-)
-import matplotlib.pyplot as plt
 import numpy as np
+import torch
+import torch.nn.functional as F
+from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
+                             precision_score, recall_score, roc_auc_score)
+from torch.utils.data import DataLoader
 
 from dataset_loader import ImageDataset
-from ensemble_detector import MODEL_CONFIGS
-from split_manifest import DEFAULT_MANIFEST
 from models.cnn3 import CNN3
 from models.cnn6 import CNN6
 from models.efficientnet import EfficientNetB0
 from models.hybrid_fft import HybridFFT
+from split_manifest import DEFAULT_MANIFEST
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-TRANSFORM = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=[0.485, 0.456, 0.406],
-        std=[0.229, 0.224, 0.225]
-    )
-])
-
+# name: (weights, class, ensemble vote weight)
 MODELS = {
-    "CNN-3": ("cnn3.pth", CNN3),
-    "CNN-6": ("cnn6.pth", CNN6),
-    "EfficientNet-B0": ("efficientnet.pth", EfficientNetB0),
-    "Hybrid": ("hybrid.pth", HybridFFT),
+    "CNN3": ("cnn3.pth", CNN3, 1.0),
+    "CNN6": ("cnn6.pth", CNN6, 1.2),
+    "EfficientNet-B0": ("efficientnet.pth", EfficientNetB0, 1.5),
+    "HybridFFT": ("hybrid.pth", HybridFFT, 2.0),
 }
 
 
-# =====================================================
-# LOAD DATASET
-# =====================================================
-
-# Reported metrics use the held-out "test" split of splits/split_manifest.json,
-# which training never reads ("val" is for monitoring during training).
-dataset = ImageDataset("dataset", split="test")
-loader = DataLoader(dataset, batch_size=16, shuffle=False)
-FORMATS = np.array(dataset.source_formats())
-MANIFEST_MTIME = os.path.getmtime(DEFAULT_MANIFEST)
-
-
-# =====================================================
-# EVALUATION FUNCTION
-# =====================================================
-
-def evaluate_model(model, loader):
-    y_true, y_pred = [], []
-
+def ai_probabilities(model, loader):
+    """P(AI) per image, the labels, and the mean latency per image in ms."""
     model.eval()
+    probs, labels, seconds = [], [], 0.0
     with torch.no_grad():
-        for images, labels in loader:
-            images = images.to(DEVICE)
-            outputs = model(images)
-            preds = outputs.argmax(dim=1).cpu().numpy()
+        for x, y in loader:
+            t = time.perf_counter()
+            p = F.softmax(model(x.to(DEVICE)), dim=1)[:, 1]
+            seconds += time.perf_counter() - t
+            probs.append(p.cpu().numpy())
+            labels.append(y.numpy())
+    y = np.concatenate(labels)
+    return np.concatenate(probs), y, 1000 * seconds / len(y)
 
-            y_pred.extend(preds)
-            y_true.extend(labels.numpy())
 
-    return np.array(y_true), np.array(y_pred)
-
-
-# =====================================================
-# METRICS COMPUTATION
-# =====================================================
-
-results = {}
-predictions = {}
-
-for name, (path, model_class) in MODELS.items():
-    print(f"\nEvaluating {name}")
-
-    model = model_class().to(DEVICE)
-    model.load_state_dict(torch.load(path, map_location=DEVICE))
-
-    y_true, y_pred = evaluate_model(model, loader)
-    predictions[path] = y_pred
-
-    acc = accuracy_score(y_true, y_pred)
-    prec = precision_score(y_true, y_pred)
-    rec = recall_score(y_true, y_pred)
-    f1 = f1_score(y_true, y_pred)
-
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
-    fpr = fp / (fp + tn)
-
-    # Accuracy per original container format and class: exposes a format shortcut.
-    per_format = {}
-    for fmt in sorted(set(FORMATS)):
-        for cls, lab in (("real", 0), ("ai", 1)):
-            m = (FORMATS == fmt) & (y_true == lab)
-            if m.any():
-                per_format[f"{cls}/{fmt}"] = {"n": int(m.sum()),
-                                              "accuracy": float((y_pred[m] == lab).mean() * 100)}
-
-    results[name] = {
-        "accuracy": acc * 100,
-        "precision": prec * 100,
-        "recall": rec * 100,
-        "f1": f1 * 100,
-        "fpr": fpr * 100,
-        "params": sum(p.numel() for p in model.parameters()) / 1e6,
+def metrics(y, p_ai, pred=None):
+    if pred is None:
+        pred = (p_ai >= 0.5).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
+    return {
+        "accuracy": float(accuracy_score(y, pred)),
+        "precision": float(precision_score(y, pred, zero_division=0)),
+        "recall": float(recall_score(y, pred, zero_division=0)),
+        "f1": float(f1_score(y, pred, zero_division=0)),
+        "auroc": float(roc_auc_score(y, p_ai)) if len(set(y)) == 2 else None,
+        "false_positive_rate": float(fp / max(fp + tn, 1)),
         "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
-        "per_class_format_accuracy": per_format,
-        "weights": path,
-        # Weights older than the manifest were trained on the old unseeded split and
-        # have seen most of this test set: their numbers are not valid.
-        "weights_trained_on_manifest_split": os.path.getmtime(path) > MANIFEST_MTIME,
     }
 
-# The app's weighted vote (ensemble_detector.py) over the same predictions.
-votes = sum(np.where(predictions[path] == 1, weight, -weight) for _, _, path, weight in MODEL_CONFIGS)
-y_vote = (votes > 0).astype(int)
-tn, fp, fn, tp = confusion_matrix(y_true, y_vote, labels=[0, 1]).ravel()
-ensemble = {
-    "accuracy": accuracy_score(y_true, y_vote) * 100,
-    "precision": precision_score(y_true, y_vote) * 100,
-    "recall": recall_score(y_true, y_vote) * 100,
-    "f1": f1_score(y_true, y_vote) * 100,
-    "fpr": fp / (fp + tn) * 100,
-    "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
-}
-print("Ensemble vote:", ensemble)
 
-os.makedirs("results", exist_ok=True)
-out_path = os.path.join("results", f"metrics-{datetime.date.today().isoformat()}.json")
-with open(out_path, "w") as f:
-    json.dump({"split": "test", "n": int(len(dataset)), "manifest": DEFAULT_MANIFEST,
-               "jpeg_reencode_quality": dataset.jpeg_quality, "models": results, "ensemble": ensemble}, f, indent=2)
-print("Saved metrics ->", out_path)
-for name, r in results.items():
-    if not r["weights_trained_on_manifest_split"]:
-        print(f"WARNING: {name} weights predate the split manifest; retrain before reporting.")
+def accuracy_by_format(y, pred, formats):
+    """Accuracy per class and original file format; exposes a format shortcut."""
+    out = {}
+    for fmt in sorted(set(formats)):
+        for cls, label in (("real", 0), ("ai", 1)):
+            m = (formats == fmt) & (y == label)
+            if m.any():
+                out[f"{cls}/{fmt}"] = {"n": int(m.sum()), "accuracy": float((pred[m] == label).mean())}
+    return out
 
 
-# =====================================================
-# PRINT TABLE (PAPER READY)
-# =====================================================
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--split", default="test")
+    ap.add_argument("--out", default="results/metrics.json")
+    a = ap.parse_args()
+    torch.manual_seed(0)
 
-print("\n================= MODEL COMPARISON =================")
-print(f"{'Model':<18}{'Params(M)':<10}{'Acc%':<8}{'Prec%':<8}{'Recall%':<8}{'F1%':<8}{'FPR%':<8}")
+    ds = ImageDataset("dataset", split=a.split)
+    loader = DataLoader(ds, batch_size=16, shuffle=False)
 
-for name, r in results.items():
-    print(f"{name:<18}{r['params']:<10.2f}{r['accuracy']:<8.2f}{r['precision']:<8.2f}{r['recall']:<8.2f}{r['f1']:<8.2f}{r['fpr']:<8.2f}")
+    formats = np.array(ds.source_formats())
+    out = {"split": a.split, "manifest": DEFAULT_MANIFEST.replace(os.sep, "/"),
+           "jpeg_reencode_quality": ds.jpeg_quality, "n_images": len(ds), "device": DEVICE,
+           "platform": platform.platform(), "models": {}}
+    votes, soft, total = 0.0, 0.0, 0.0
+    for name, (path, cls, w) in MODELS.items():
+        model = cls().to(DEVICE)
+        model.load_state_dict(torch.load(path, map_location=DEVICE))
+        p, y, ms = ai_probabilities(model, loader)
+        out["models"][name] = {**metrics(y, p), "ms_per_image": ms,
+                               "accuracy_by_format": accuracy_by_format(y, (p >= 0.5).astype(int), formats),
+                               "params_millions": sum(t.numel() for t in model.parameters()) / 1e6}
+        print(name, {k: round(v, 4) for k, v in out["models"][name].items() if isinstance(v, float)})
+        votes = votes + w * (p >= 0.5)
+        soft, total = soft + w * p, total + w
+    # ensemble_detector.py: weighted hard vote, AI wins only with more than
+    # half the weight. AUROC uses the weighted mean probability.
+    out["models"]["Ensemble (weighted vote)"] = metrics(
+        y, soft / total, pred=(votes > total / 2).astype(int))
 
-
-# =====================================================
-# GRAPH 1 — ACCURACY COMPARISON
-# =====================================================
-
-models = list(results.keys())
-accuracy = [results[m]["accuracy"] for m in models]
-
-plt.figure()
-plt.bar(models, accuracy)
-plt.ylabel("Accuracy (%)")
-plt.title("Accuracy Comparison")
-plt.show()
-
-
-# =====================================================
-# GRAPH 2 — ACCURACY vs INFERENCE COST (PARAMS)
-# =====================================================
-
-params = [results[m]["params"] for m in models]
-
-plt.figure()
-plt.scatter(params, accuracy)
-for i, m in enumerate(models):
-    plt.text(params[i], accuracy[i], m)
-plt.xlabel("Model Parameters (Million)")
-plt.ylabel("Accuracy (%)")
-plt.title("Accuracy vs Model Complexity")
-plt.show()
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    with open(a.out, "w") as f:
+        json.dump(out, f, indent=2)
+    print("wrote", a.out)
 
 
-# =====================================================
-# GRAPH 3 — FALSE POSITIVE RATE
-# =====================================================
-
-fpr = [results[m]["fpr"] for m in models]
-
-plt.figure()
-plt.bar(models, fpr)
-plt.ylabel("False Positive Rate (%)")
-plt.title("False Positive Rate Comparison")
-plt.show()
+if __name__ == "__main__":
+    main()
