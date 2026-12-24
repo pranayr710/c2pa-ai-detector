@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from dataset_loader import ImageDataset
+from ensemble_detector import MODEL_CONFIGS
 from split_manifest import DEFAULT_MANIFEST
 from models.cnn3 import CNN3
 from models.cnn6 import CNN6
@@ -78,6 +79,7 @@ def evaluate_model(model, loader):
 # =====================================================
 
 results = {}
+predictions = {}
 
 for name, (path, model_class) in MODELS.items():
     print(f"\nEvaluating {name}")
@@ -86,6 +88,7 @@ for name, (path, model_class) in MODELS.items():
     model.load_state_dict(torch.load(path, map_location=DEVICE))
 
     y_true, y_pred = evaluate_model(model, loader)
+    predictions[path] = y_pred
 
     acc = accuracy_score(y_true, y_pred)
     prec = precision_score(y_true, y_pred)
@@ -119,11 +122,25 @@ for name, (path, model_class) in MODELS.items():
         "weights_trained_on_manifest_split": os.path.getmtime(path) > MANIFEST_MTIME,
     }
 
+# The app's weighted vote (ensemble_detector.py) over the same predictions.
+votes = sum(np.where(predictions[path] == 1, weight, -weight) for _, _, path, weight in MODEL_CONFIGS)
+y_vote = (votes > 0).astype(int)
+tn, fp, fn, tp = confusion_matrix(y_true, y_vote, labels=[0, 1]).ravel()
+ensemble = {
+    "accuracy": accuracy_score(y_true, y_vote) * 100,
+    "precision": precision_score(y_true, y_vote) * 100,
+    "recall": recall_score(y_true, y_vote) * 100,
+    "f1": f1_score(y_true, y_vote) * 100,
+    "fpr": fp / (fp + tn) * 100,
+    "confusion": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+}
+print("Ensemble vote:", ensemble)
+
 os.makedirs("results", exist_ok=True)
 out_path = os.path.join("results", f"metrics-{datetime.date.today().isoformat()}.json")
 with open(out_path, "w") as f:
     json.dump({"split": "test", "n": int(len(dataset)), "manifest": DEFAULT_MANIFEST,
-               "jpeg_reencode_quality": dataset.jpeg_quality, "models": results}, f, indent=2)
+               "jpeg_reencode_quality": dataset.jpeg_quality, "models": results, "ensemble": ensemble}, f, indent=2)
 print("Saved metrics ->", out_path)
 for name, r in results.items():
     if not r["weights_trained_on_manifest_split"]:

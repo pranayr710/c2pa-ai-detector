@@ -46,11 +46,32 @@ VERIFIED REAL    ┌────────────────────
 
 ### Detection accuracy
 
-**Previous figures withdrawn.** The earlier accuracy (94.2%), F1 (0.93),
-precision, recall and per-model accuracies came from an evaluation that leaked
-training data: the train/val split was reshuffled without a seed in every
-process, so most "validation" images had been used for training. No results
-file backed those numbers. Re-evaluation is pending.
+Measured on 716 held-out test images (374 real, 342 AI) that training never
+read. All four models were retrained from the split in
+`splits/split_manifest.json` (5 epochs, seed 42). Full output:
+`results/metrics-2026-12-24.json`.
+
+| Model | Params | Accuracy | Precision | Recall | F1 | False positives |
+|---|---|---|---|---|---|---|
+| CNN3 | 0.12 M | 95.81% | 96.43% | 94.74% | 95.58% | 3.21% |
+| CNN6 | 1.57 M | 97.07% | 98.49% | 95.32% | 96.88% | 1.34% |
+| EfficientNet-B0 | 4.01 M | 99.72% | 100.00% | 99.42% | 99.71% | 0.00% |
+| HybridFFT | 0.71 M | 95.67% | 98.75% | 92.11% | 95.31% | 1.07% |
+| **Weighted vote (used by the app)** | | **97.77%** | 100.00% | 95.32% | 97.60% | 0.00% |
+
+**Read these as an upper bound, not as real-world deepfake accuracy.** The two
+classes also differ in subject: real images include bike and maize-kernel photo
+sets, while many AI images are character art. A model can score well by
+recognising the subject. A 0.12 M parameter network reaching 95.8% suggests
+the test is easy. A content-matched test set is still needed.
+
+**The vote is weaker than its best member.** EfficientNet alone misses 2 of 342
+AI images and the vote misses 16, because HybridFFT has the largest voting
+weight and the lowest accuracy. The weights have not been changed: they should
+be chosen on the validation split, not on these test results.
+
+**Earlier figures are withdrawn.** The previous 94.2% accuracy and 0.93 F1 came
+from an evaluation that leaked training images into the validation set.
 
 What has changed:
 
@@ -65,13 +86,9 @@ What has changed:
   image as JPEG (quality 90) before training and evaluation, and
   `evaluate_models.py` reports accuracy per class and original format.
 - Reported metrics come from the `test` split and are written to
-  `results/metrics-<date>.json`. The current `.pth` weights predate the new
-  split, so they must be retrained before any number is reported.
-
-Known remaining confound: the two classes also differ in content (real images
-include bike and maize-kernel photo sets, many AI images are character art),
-so a model can still separate them by subject matter. Treat any new accuracy as
-an upper bound until a content-matched test set is added.
+  `results/metrics-<date>.json`.
+- The image, batch, video and webcam detectors now apply the same JPEG step as
+  training before they classify a frame.
 
 | Latency (not re-measured) | Value |
 |--------|-------|

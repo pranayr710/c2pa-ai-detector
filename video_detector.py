@@ -33,6 +33,7 @@ VIDEO_MODEL_PATH = "video_model.pth"
 
 TRANSFORM = transforms.Compose([
     transforms.Resize((224, 224)),
+    transforms.Lambda(reencode_jpeg),  # same step as training
     transforms.ToTensor(),
     transforms.Normalize(
         mean=[0.485, 0.456, 0.406],
@@ -58,6 +59,7 @@ def load_model():
 
     # Try dedicated video model first
     if os.path.exists(VIDEO_MODEL_PATH):
+        from dataset_loader import reencode_jpeg
         from models.video_cnn import VideoCNN
         print(f"✅ Loading dedicated Video Model (VideoCNN) on {DEVICE}...")
         model = VideoCNN()

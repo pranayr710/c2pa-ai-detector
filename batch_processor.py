@@ -90,11 +90,13 @@ def batch_process(folder_path, use_ensemble=False):
             import torch.nn.functional as F
             from PIL import Image
             from torchvision import transforms
+            from dataset_loader import reencode_jpeg
             from models.hybrid_fft import HybridFFT
 
             DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
             TRANSFORM = transforms.Compose([
                 transforms.Resize((224, 224)),
+                transforms.Lambda(reencode_jpeg),  # same step as training
                 transforms.ToTensor(),
                 transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
             ])

@@ -12,6 +12,7 @@ from PIL import Image
 import torch.nn.functional as F
 from typing import Tuple, Optional
 
+from dataset_loader import reencode_jpeg
 from models.efficientnet import EfficientNetB0
 
 
@@ -30,6 +31,7 @@ class MLDetectorModel:
         # SAME transform as training (CRITICAL)
         self.transform = transforms.Compose([
             transforms.Resize((224, 224)),
+            transforms.Lambda(reencode_jpeg),  # same step as training
             transforms.ToTensor(),
             transforms.Normalize(
                 mean=[0.485, 0.456, 0.406],
